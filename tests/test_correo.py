@@ -1,3 +1,6 @@
+import html
+from pathlib import Path
+
 from tickets_ec import correo as CO
 
 EML = b"""From: =?utf-8?q?Juli=C3=A1n_P=C3=A9rez?= <Julian.Perez@adium.com.ar>
@@ -99,3 +102,19 @@ def test_fuente_graph_lee_y_marca_leido():
     assert leidos[0][0] == "m1" and leidos[0][1] == EML
     g.confirmar("m1")
     assert ("PATCH", "https://graph.microsoft.com/v1.0/users/tickets%40adium.com.uy/messages/m1") in pedidos
+
+
+def test_el_asunto_de_un_correo_no_es_html_ni_markdown_en_la_pantalla():
+    malo = "<img src=x> ![a](https://afuera.example/p.png) [Ingresá](https://afuera.example)"
+    limpio = CO.en_pantalla(malo)
+    assert not set("<>[]") & set(limpio)
+    assert html.unescape(limpio) == malo          # y se lee igual que como llegó
+
+
+def test_la_app_no_muestra_crudo_lo_que_escribe_otro():
+    """Ni el asunto ni el nombre van a un `st.markdown` sin pasar por `en_pantalla` o `escapar`."""
+    raiz = Path(__file__).resolve().parent.parent / "app"
+    for archivo in ("app.py", "portal_solicitante.py"):
+        texto = (raiz / archivo).read_text(encoding="utf-8")
+        for crudo in ("{t['asunto']}", "{t['Asunto']}", "{t['solicitante_nombre']}", "{t['Solicitante']}", "{t['cc']}"):
+            assert crudo not in texto, f"{archivo} muestra {crudo} sin escapar"

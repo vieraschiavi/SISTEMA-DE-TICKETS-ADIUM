@@ -75,3 +75,16 @@ def test_tabla_tickets_tiene_las_columnas_del_tablero(demo_corta):
             for pieza in fila["piezas"]:
                 for n in [pieza.get("medida"), *(pieza.get("medidas") or [])]:
                     assert n is None or n in nombres, n
+
+
+def test_un_asunto_con_formula_no_llega_vivo_a_excel(tmp_path):
+    import csv
+
+    from tickets_ec import exportar
+
+    filas = {"Tickets": [{"Asunto": '=WEBSERVICE("https://afuera.example")', "CSAT": -1, "Tablero": None}]}
+    exportar.a_csv(filas, tmp_path)
+    with open(tmp_path / "Tickets.csv", encoding="utf-8-sig", newline="") as f:
+        fila = next(csv.DictReader(f))
+    assert fila["Asunto"].startswith("'=") and fila["CSAT"] == "-1"
+    assert exportar.a_dataframes(filas)["Tickets"]["Asunto"][0].startswith("'=")

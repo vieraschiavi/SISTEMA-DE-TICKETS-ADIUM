@@ -1,6 +1,6 @@
 # Tickets · Excelencia Comercial & Digital
 
-**Versión 1.2.1 · 2026-11-05** — Pedidos por correo · seguimiento · SLA · conformidad · Power BI
+**Versión 1.2.2 · 2026-12-22** — Pedidos por correo · seguimiento · SLA · conformidad · Power BI
 
 > Generado por `python scripts/documentar.py` desde el programa: no se edita a mano. La versión para proyectar es `docs/PROYECTO.html`.
 
@@ -204,7 +204,7 @@ En el modo compartido, cada escritura va primero a la lista con la versión que 
 
 La app (Streamlit) tiene estas páginas: 🏠 Inicio · 📥 Bandeja · 🎫 Ticket · ➕ Nuevo pedido · 📨 Casilla · 📊 Indicadores · 📤 Power BI · 🧭 Guía Power Platform · ⚙️ Configuración · 🌐 Portal. Todo lo que cambia un ticket pasa por `servicio.Mesa`: la app, el portal, la casilla, FreshService y la demo usan las mismas reglas.
 
-**110 pruebas** en 19 archivos (`python -m pytest -q tests`), el linter (`ruff check .`) y una recorrida de la app de verdad en Chromium (`python scripts/e2e_ui.py`).
+**115 pruebas** en 19 archivos (`python -m pytest -q tests`), el linter (`ruff check .`) y una recorrida de la app de verdad en Chromium (`python scripts/e2e_ui.py`).
 
 ## Qué falta probar en el tenant de Adium
 
@@ -213,6 +213,13 @@ La app (Streamlit) tiene estas páginas: 🏠 Inicio · 📥 Bandeja · 🎫 Tic
 - Los flujos de Power Automate y la app de Power Apps: la guía de Power Platform.
 
 ## Historial de versiones
+
+### 1.2.2 · 2026-12-22 · Seguridad de lo que entra por correo
+
+- El asunto, los nombres y la conversación se muestran como texto: un correo de afuera ya no puede meter imágenes remotas, enlaces ni HTML en la pantalla del analista.
+- Los export a CSV y Excel no llevan fórmulas vivas: un texto que empieza con `=`, `+`, `-` o `@` sale con `'`.
+- Escribir el número de un ticket en el asunto no alcanza para entrar a un pedido ajeno desde afuera de la empresa: se abre un pedido nuevo que lo nombra. Desde un correo de la empresa sigue igual.
+- Un adjunto con el mismo nombre ya no pisa al anterior: queda como «nombre (2)».
 
 ### 1.2.1 · 2026-11-05 · Arreglos de Inicio y Bandeja
 
