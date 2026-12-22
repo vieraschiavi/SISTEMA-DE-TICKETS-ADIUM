@@ -170,7 +170,7 @@ def pagina_encuesta(token: str) -> None:
     except ErrorMesa as err:
         st.error(str(err))
         return
-    st.markdown(f"**{t['numero']} · {t['asunto']}**")
+    st.markdown(f"**{t['numero']} · {CO.en_pantalla(t['asunto'])}**")
     if t.get("resolucion"):
         st.info(t["resolucion"])
     if e["resultado"] != C.PENDIENTE:
@@ -210,6 +210,10 @@ with st.sidebar:
     paginas = (["🏠 Inicio", "📥 Bandeja", "🎫 Ticket", "➕ Nuevo pedido", "📨 Casilla", "📊 Indicadores",
                 "📤 Power BI", "🧭 Guía Power Platform", "⚙️ Configuración", "🌐 Portal"] if mi_rol
                else ["🌐 Portal"])
+    # Un «Abrir» de la corrida anterior: se aplica ANTES de dibujar el selector, porque Streamlit no deja
+    # cambiar el valor de un widget que ya se dibujó (StreamlitWidgetAlreadyInstantiatedError).
+    if (destino := st.session_state.pop("_ir_a", None)) in paginas:
+        st.session_state["pagina"] = destino
     if st.session_state.get("pagina") not in paginas:
         st.session_state["pagina"] = "🎫 Ticket" if st.query_params.get("ticket") and mi_rol else paginas[0]
     pagina = st.radio("Ir a", paginas, key="pagina", label_visibility="collapsed")
@@ -324,8 +328,9 @@ def _tickets_df() -> pd.DataFrame:
 
 
 def abrir(numero: str) -> None:
+    """Lleva a la página del ticket en la próxima corrida (el que llama hace `st.rerun()`)."""
     st.session_state["ticket"] = numero
-    st.session_state["pagina"] = "🎫 Ticket"
+    st.session_state["_ir_a"] = "🎫 Ticket"
 
 
 # ==========================================================================
@@ -354,8 +359,8 @@ def inicio() -> None:
         st.caption("No tenés tickets abiertos.")
     for _, t in mios.head(15).iterrows():
         a, b = st.columns([6, 2])
-        a.markdown(f"**{t['Asunto']}** `{t['Número']}`  \n<span style='color:{M.GRIS}'>Creado el "
-                   f"{t['Creado']:%d/%m %H:%M} · {t['Solicitante']} · {t['Área']} · {t['Tipo']}</span>",
+        a.markdown(f"**{CO.en_pantalla(t['Asunto'])}** `{t['Número']}`  \n<span style='color:{M.GRIS}'>Creado el "
+                   f"{t['Creado']:%d/%m %H:%M} · {CO.en_pantalla(t['Solicitante'])} · {t['Área']} · {t['Tipo']}</span>",
                    unsafe_allow_html=True)
         b.markdown(chip(t["Estado"]) + f"<br><small>{t['SLA']}</small>", unsafe_allow_html=True)
         if b.button("Abrir", key=f"ab_{t['Número']}"):
@@ -388,14 +393,19 @@ def bandeja() -> None:
     terapeuticas = g3.multiselect("Área terapéutica", C.AREAS_TERAPEUTICAS)
     unidades = g4.multiselect("Unidad de negocio", C.UNIDADES_NEGOCIO)
     buscar = st.text_input("Buscar (número, asunto, solicitante, ATC, mercado)")
-    v = df[df["Equipo"].isin(equipos) & df["Estado"].isin(estados)]
-    for col, sel in (("Tipo", tipos), ("Área", areas), ("Analista", analistas), ("Prioridad", prioridades),
-                     ("Área terapéutica", terapeuticas), ("Unidad de negocio", unidades)):
+    # Un filtro vacío no filtra (vaciar «Estado» es ver todos), igual que en los demás.
+    v = df
+    for col, sel in (("Equipo", equipos), ("Estado", estados), ("Tipo", tipos), ("Área", areas),
+                     ("Analista", analistas), ("Prioridad", prioridades), ("Área terapéutica", terapeuticas),
+                     ("Unidad de negocio", unidades)):
         if sel:
             v = v[v[col].isin(sel)]
-    if buscar:
-        q = buscar.lower()
-        v = v[v.apply(lambda r: q in " ".join(str(x) for x in r.values).lower(), axis=1)]
+    if buscar.strip():
+        # Una máscara de filas, no `apply(axis=1)`: sobre una tabla vacía `apply` devuelve una Series vacía
+        # que pandas toma como lista de COLUMNAS, y la bandeja se quedaba sin «Creado» (KeyError).
+        q = buscar.strip().lower()
+        filas = v.drop(columns=["_analista"]).itertuples(index=False)
+        v = v[[q in " ".join(str(x) for x in fila).lower() for fila in filas]]
     v = v.sort_values(["Creado"], ascending=False)
     st.caption(f"{len(v)} tickets · seleccioná una fila para abrirlo")
     sel = st.dataframe(v.drop(columns=["_analista"]), hide_index=True, width="stretch", on_select="rerun",
@@ -406,8 +416,8 @@ def bandeja() -> None:
     if filas:
         abrir(v.iloc[filas[0]]["Número"])
         st.rerun()
-    st.download_button("Exportar a CSV", v.drop(columns=["_analista"]).to_csv(index=False).encode("utf-8-sig"),
-                       "bandeja.csv", "text/csv")
+    planilla = v.drop(columns=["_analista"]).apply(lambda col: col.map(exportar.texto_planilla))
+    st.download_button("Exportar a CSV", planilla.to_csv(index=False).encode("utf-8-sig"), "bandeja.csv", "text/csv")
 
 
 # ==========================================================================
@@ -436,7 +446,7 @@ def ticket() -> None:
                 + (f" &nbsp;·&nbsp; SLA {SEMAFORO.get(s['semaforo'], '')} {s['semaforo']}: "
                    f"{s['horas_efectivas']:.1f} de {s['sla_horas']:.0f} horas hábiles · vence {s['vence']:%d/%m %H:%M}"
                    if t["estado"] in C.PENDIENTES_EQUIPO else "") + "</div>", unsafe_allow_html=True)
-    st.markdown(f"## #{t['numero']} &nbsp; {t['asunto']}")
+    st.markdown(f"## #{t['numero']} &nbsp; {CO.en_pantalla(t['asunto'])}")
     puedo = acceso.puede_actuar(mi_rol, actor, t)
     asigna = acceso.puede_asignar(mi_rol)
     if not puedo and t["estado"] not in C.FINALES:
@@ -445,9 +455,10 @@ def ticket() -> None:
     izq, der = st.columns([3, 2], gap="large")
 
     with izq:
-        st.markdown(f"**{t['solicitante_nombre']}** &lt;{t['solicitante_mail']}&gt; · {t['area']} · {t['pais']} · "
+        st.markdown(f"**{CO.en_pantalla(t['solicitante_nombre'])}** &lt;{CO.en_pantalla(t['solicitante_mail'])}&gt; · "
+                    f"{t['area']} · {t['pais']} · "
                     f"por {t['canal'].lower()}, el {t['creado_en']:%d/%m/%Y %H:%M}" +
-                    (f"  \nCc: {t['cc']}" if t["cc"] else ""), unsafe_allow_html=True)
+                    (f"  \nCc: {CO.en_pantalla(t['cc'])}" if t["cc"] else ""), unsafe_allow_html=True)
         st.text(t["descripcion"] or "(sin descripción)")
         if t["clasificacion"]:
             st.caption(f"🤖 Clasificación automática: {t['clasificacion']}")
@@ -504,8 +515,8 @@ def ticket() -> None:
                        else chip(e["estado_hasta"]))
             else:
                 que = f"<b>{e['tipo'].replace('_', ' ').capitalize()}</b>" + (" · público" if e["publico"] else "")
-            detalle = (e["detalle"] or "").replace("<", "&lt;").replace("\n", "<br>")
-            st.markdown(f"<div class='linea'>{que} <span class='q'>· {quien} · {e['en']:%d/%m/%Y %H:%M}</span>"
+            detalle = CO.en_pantalla(e["detalle"] or "").replace("\n", "<br>")
+            st.markdown(f"<div class='linea'>{que} <span class='q'>· {CO.en_pantalla(quien)} · {e['en']:%d/%m/%Y %H:%M}</span>"
                         f"<br>{detalle}</div>", unsafe_allow_html=True)
 
     with der:

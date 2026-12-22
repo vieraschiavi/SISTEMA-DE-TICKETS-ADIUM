@@ -44,6 +44,12 @@ def _r(x: float | None, n: int = 2) -> float | None:
     return None if x is None else round(x, n)
 
 
+def texto_planilla(v):
+    """Un texto que Excel no ejecuta. El asunto lo escribe quien manda el correo: «=HYPERLINK(…)» o
+    «=WEBSERVICE(…)» era una fórmula viva en la PC del analista que abría el export."""
+    return "'" + v if isinstance(v, str) and v.lstrip()[:1] in ("=", "+", "-", "@") else v
+
+
 def fila_ticket(t: dict, eventos: list[dict], nombres: dict[str, str], ahora: datetime, cfg: Config) -> dict:
     """Una fila de la tabla Tickets."""
     resuelto = t["resuelto_en"] if t["estado"] in (C.RESUELTO, C.CERRADO) else None
@@ -170,7 +176,7 @@ def a_csv(t: dict[str, list[dict]], carpeta: Path) -> list[Path]:
             if filas:
                 w = csv.DictWriter(f, fieldnames=list(filas[0]))
                 w.writeheader()
-                w.writerows({k: ("" if v is None else v) for k, v in fila.items()} for fila in filas)
+                w.writerows({k: ("" if v is None else texto_planilla(v)) for k, v in fila.items()} for fila in filas)
         rutas.append(ruta)
     return rutas
 
@@ -180,7 +186,7 @@ def a_dataframes(t: dict[str, list[dict]]):
     import pandas as pd
     salida = {}
     for nombre, filas in t.items():
-        df = pd.DataFrame(filas)
+        df = pd.DataFrame([{k: texto_planilla(v) for k, v in fila.items()} for fila in filas])
         for col in df.columns:
             if col.startswith("Fecha"):
                 df[col] = pd.to_datetime(df[col])

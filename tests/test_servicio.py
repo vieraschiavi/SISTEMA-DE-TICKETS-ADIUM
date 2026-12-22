@@ -136,3 +136,33 @@ def test_las_columnas_se_validan(mesa):
     t = mesa.crear("Algo", "", "x@adium.com.uy", "X")
     with pytest.raises(ValueError, match="no tiene"):
         mesa.db.actualizar_ticket(t["id"], **{"estado = 'Cerrado'; --": 1})
+
+
+def test_el_numero_en_el_asunto_no_alcanza_para_entrar_desde_afuera(mesa):
+    t = mesa.crear("Ventas de octubre", "", "x@adium.com.uy", "X", cc=["consultora@afuera.example"])
+    mesa.pedir_informacion(t["numero"], "¿De qué país?", ANA)
+    r = mesa.procesar_correo(_mail(f"RE: [{t['numero']}] Ventas", "<i1@x>", de="intruso@afuera.example"))
+    assert r.resultado == "nuevo" and r.numero != t["numero"]
+    assert mesa.db.ticket(t["numero"])["estado"] == C.EN_ESPERA          # el reloj sigue detenido
+    assert not [e for e in mesa.conversacion(t["numero"], "x@adium.com.uy") if e["tipo"] == "correo_entrante"]
+    assert t["numero"] in mesa.db.ticket(r.numero)["descripcion"]
+    # el que está en copia, aunque sea de afuera, y un colega de la empresa entran como siempre
+    for mid, de in (("<i2@x>", "consultora@afuera.example"), ("<i3@x>", "colega@adium.com.uy")):
+        r = mesa.procesar_correo(_mail(f"RE: [{t['numero']}] Ventas", mid, de=de))
+        assert (r.resultado, r.numero) == ("respuesta", t["numero"])
+
+
+def test_un_adjunto_no_pisa_a_otro_ni_sale_de_la_carpeta(tmp_path):
+    from tickets_ec.almacen import Almacen
+    from tickets_ec.config import Config
+    from tickets_ec.correo import Adjunto
+    from tickets_ec.servicio import Mesa
+
+    m = Mesa(Almacen(":memory:"), Config(carpeta_adjuntos=tmp_path / "adj", directorio=tmp_path / "no.csv"))
+    t = m.crear("Con adjunto", "", "x@adium.com.uy", "X", adjuntos=[Adjunto("datos.xlsx", "x", b"original")])
+    m.responder_como_solicitante(t["numero"], "", "x@adium.com.uy",
+                                 [Adjunto("datos.xlsx", "x", b"otro"), Adjunto("../../fuera.txt", "x", b"z")])
+    carpeta = tmp_path / "adj" / t["numero"]
+    assert (carpeta / "datos.xlsx").read_bytes() == b"original"
+    assert sorted(p.name for p in carpeta.iterdir()) == ["datos (2).xlsx", "datos.xlsx", "fuera.txt"]
+    assert not (tmp_path / "fuera.txt").exists()
