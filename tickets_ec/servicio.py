@@ -202,8 +202,15 @@ class Mesa:
                 omitidos.append(a.nombre)
                 continue
             carpeta.mkdir(parents=True, exist_ok=True)
-            (carpeta / a.nombre).write_bytes(a.datos)
-            guardados.append(a.nombre)
+            # Sin rutas (el portal trae el nombre crudo del navegador) y sin pisar el que ya está:
+            # con el número en el asunto, un correo de afuera reemplazaba un adjunto del pedido.
+            nombre, n = CO._nombre_seguro(a.nombre), 1
+            while (carpeta / nombre).exists():
+                n += 1
+                base = Path(CO._nombre_seguro(a.nombre))
+                nombre = f"{base.stem} ({n}){base.suffix}"
+            (carpeta / nombre).write_bytes(a.datos)
+            guardados.append(nombre)
         detalle = ", ".join(guardados) or "ninguno"
         if omitidos:
             detalle += f" · sin guardar (más de 15 MB o guardado apagado): {', '.join(omitidos)}"
@@ -565,6 +572,9 @@ class Mesa:
 
         numero = CO.numero_en_asunto(m.asunto, self.cfg.prefijo)
         t = self.db.ticket(numero) if numero else None
+        ajeno = t if t and not self._puede_escribirle(t, m.remitente) else None
+        if ajeno:
+            t = None
         if not t:
             for ref in [m.in_reply_to, *m.referencias]:
                 if ref and (t := self.db.ticket_por_message_id(ref)):
@@ -578,11 +588,19 @@ class Mesa:
         descripcion = m.cuerpo
         if t:   # respondieron un ticket cerrado: es un pedido nuevo, que dice de dónde viene
             descripcion = f"(Seguimiento de {t['numero']}, que estaba {t['estado'].lower()})\n\n{m.cuerpo}"
+        elif ajeno:
+            descripcion = f"(Nombra a {ajeno['numero']}, pero lo escribe alguien de afuera que no está en ese pedido)\n\n{m.cuerpo}"
         nuevo = self.crear(asunto, descripcion, m.remitente, m.nombre, canal="Correo",
                            cc=[c for c in m.cc if c != self.cfg.casilla.lower()], message_id=m.message_id,
                            adjuntos=m.adjuntos)
         self.db.registrar_correo(m.message_id, nuevo["id"], m.fecha, m.remitente, m.asunto, "nuevo")
         return ResultadoCorreo(m.message_id, "nuevo", nuevo["numero"])
+
+    def _puede_escribirle(self, t: dict, mail: str) -> bool:
+        """¿El número en el asunto alcanza para entrar a la conversación? Los números son correlativos:
+        a alguien de afuera, sólo si está en el pedido. De la empresa, cualquiera (un jefe, un colega)."""
+        return (not self.cfg.dominios or mail.split("@")[-1] in self.cfg.dominios
+                or mail == t["solicitante_mail"] or mail in _copias(t) or self._es_equipo(mail))
 
     def _encuesta_por_correo(self, t: dict, m: CO.Mensaje, conforme: bool) -> ResultadoCorreo:
         """El solicitante tocó «Conforme» / «No conforme» en el correo de

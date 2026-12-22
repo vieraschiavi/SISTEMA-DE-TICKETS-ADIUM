@@ -94,7 +94,7 @@ def _inicio(mesa, mail: str, nombre: str) -> None:
     abiertos = [t for t in mios if t["estado"] not in C.FINALES]
     esperando = [t for t in mios if t["estado"] == C.EN_ESPERA and t["solicitante_mail"] == mail]
     conformidad = [t for t in mios if t["estado"] == C.RESUELTO and t["solicitante_mail"] == mail]
-    st.markdown(f"### Hola {CO.escapar(nombre.split(' ')[0])}: ¿qué necesitás del área?")
+    st.markdown(f"### Hola {CO.en_pantalla(nombre.split(' ')[0])}: ¿qué necesitás del área?")
     c = st.columns(3)
     for col, n, texto in ((c[0], len(abiertos), "Pedidos abiertos"), (c[1], len(esperando), "Esperando tu respuesta"),
                           (c[2], len(conformidad), "Para dar tu conformidad")):
@@ -197,7 +197,7 @@ def _detalle(mesa, mail: str, numero: str, chip, hace) -> None:
     st.button("← Mis tickets", on_click=_volver)
     eventos = mesa.conversacion(numero, mail)
     desde = max((e["en"] for e in eventos if e["tipo"] == "estado"), default=t["creado_en"])
-    st.markdown(f"## #{t['numero']} &nbsp; {CO.escapar(t['asunto'])}", unsafe_allow_html=True)
+    st.markdown(f"## #{t['numero']} &nbsp; {CO.en_pantalla(t['asunto'])}", unsafe_allow_html=True)
     if t["estado"] == C.EN_ESPERA:
         st.markdown(f"<div class='espera'>⏳ Esperando tu respuesta desde hace {hace(desde)}</div>",
                     unsafe_allow_html=True)

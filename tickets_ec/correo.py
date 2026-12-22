@@ -393,3 +393,16 @@ def enviador_smtp(host: str, puerto: int, usuario: str, clave: str):
 
 def escapar(texto: str) -> str:
     return html.escape(texto or "", quote=True)
+
+
+#: Lo que `st.markdown` interpreta: enlaces e imágenes, énfasis, código, fórmulas.
+_MARKDOWN = str.maketrans({c: f"&#{ord(c)};" for c in "[]*_`~$\\"})
+
+
+def en_pantalla(texto: str) -> str:
+    """Texto de afuera (un asunto, un nombre) para un `st.markdown`: ni HTML ni markdown.
+
+    El asunto lo escribe quien manda el correo, también desde afuera de la empresa. Sin esto, una
+    imagen remota en el asunto avisaba cuándo se abría la bandeja y un `<div>` con estilo tapaba la
+    pantalla con lo que quisiera (por ejemplo, un ingreso falso)."""
+    return escapar(texto).translate(_MARKDOWN)
